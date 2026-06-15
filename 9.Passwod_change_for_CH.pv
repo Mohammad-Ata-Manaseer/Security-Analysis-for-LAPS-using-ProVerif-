@@ -1,0 +1,45 @@
+(* ====================== 2.9 CH PASSWORD CHANGE PHASE ====================== *)
+
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+
+free PWj: bitstring [private].
+free PWjnew: bitstring [private].
+free SCj: bitstring [private].
+free Saltj: bitstring [private].
+free SKCHj: bitstring [private].
+
+event CH_PWChange_Start.
+event CH_OldVerifier_OK.
+event CH_NewVerifier_Computed.
+
+query attacker(PWj).
+query attacker(PWjnew).
+query attacker(SCj).
+query attacker(Saltj).
+query attacker(SKCHj).
+query attacker(hpw(PWj, SCj, Saltj)).
+query attacker(hpw(PWjnew, SCj, Saltj)).
+
+query event(CH_NewVerifier_Computed) ==> event(CH_OldVerifier_OK).
+
+let CH_Password_Change =
+  event CH_PWChange_Start;
+
+  let InputPW = PWj in
+  let InputSC = SCj in
+  let InputPWnew = PWjnew in
+
+  let HPW_stored = hpw(PWj, SCj, Saltj) in
+  let HPW_check = hpw(InputPW, InputSC, Saltj) in
+
+  if HPW_check = HPW_stored then
+    event CH_OldVerifier_OK;
+    let HPW_new = hpw(InputPWnew, InputSC, Saltj) in
+    let Dummy = HPW_new in
+    event CH_NewVerifier_Computed;
+    0
+  else
+    0.
+
+process
+  CH_Password_Change

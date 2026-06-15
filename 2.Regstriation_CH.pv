@@ -1,0 +1,50 @@
+(* ====================== 2.2 CH REGISTRATION ====================== *)
+
+free regchan_ch: channel [private].
+
+(* Abstract cryptographic functions *)
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+fun pid(bitstring, bitstring, bitstring): bitstring.
+
+(* Private / secret values *)
+free CHIDj: bitstring [private].
+free PWj: bitstring [private].
+free SCj: bitstring [private].
+free Saltj: bitstring [private].
+free SKCHj: bitstring [private].
+
+(* Public value *)
+free PKAuC: bitstring.
+
+(* Secrecy queries *)
+query attacker(CHIDj).
+query attacker(PWj).
+query attacker(SCj).
+query attacker(Saltj).
+query attacker(SKCHj).
+query attacker(hpw(PWj, SCj, Saltj)).
+
+(* Cluster Head process *)
+let CH =
+  let HPWj = hpw(PWj, SCj, Saltj) in
+  (* Step 1: send registration request *)
+  out(regchan_ch, (CHIDj, HPWj, Saltj));
+
+  (* Step 3: receive provisioned credentials *)
+  in(regchan_ch, (SKCHj_recv: bitstring, PID0CH_recv: bitstring, PKAuC_recv: bitstring));
+  0.
+
+(* Authentication Center process *)
+let AuC_CH =
+  (* Step 1: receive registration request *)
+  in(regchan_ch, (CHIDj_recv: bitstring, HPWj_recv: bitstring, Saltj_recv: bitstring));
+
+  (* Step 2: generate fresh pseudonym randomness *)
+  new R1: bitstring;
+  let PID0CH = pid(CHIDj_recv, Saltj_recv, R1) in
+
+  (* Step 3: securely provision credentials *)
+  out(regchan_ch, (SKCHj, PID0CH, PKAuC)).
+
+process
+  CH | AuC_CH

@@ -1,0 +1,40 @@
+(* ====================== 2.5 CH LOGIN PHASE ====================== *)
+
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+
+free PWj: bitstring [private].
+free SCj: bitstring [private].
+free Saltj: bitstring [private].
+free SKCHj: bitstring [private].
+
+event CH_Login_Start.
+event CH_Login_Success.
+event CH_Nonce_Generated.
+
+query attacker(PWj).
+query attacker(SCj).
+query attacker(Saltj).
+query attacker(SKCHj).
+query attacker(hpw(PWj, SCj, Saltj)).
+
+query event(CH_Nonce_Generated) ==> event(CH_Login_Success).
+
+let CH_Login =
+  event CH_Login_Start;
+
+  let InputPW = PWj in
+  let InputSC = SCj in
+
+  let HPW_stored = hpw(PWj, SCj, Saltj) in
+  let HPW_check = hpw(InputPW, InputSC, Saltj) in
+
+  if HPW_check = HPW_stored then
+    event CH_Login_Success;
+    new NCH: bitstring;
+    event CH_Nonce_Generated;
+    0
+  else
+    0.
+
+process
+  CH_Login

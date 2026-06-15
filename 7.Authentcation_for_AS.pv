@@ -1,0 +1,73 @@
+free c: channel.
+
+(* AEAD *)
+fun aead_enc(bitstring, bitstring, bitstring): bitstring.
+reduc forall k:bitstring, m:bitstring, ad:bitstring;
+      aead_dec(aead_enc(k,m,ad), k, ad) = m.
+
+(* Message structure *)
+fun cmdmsg(bitstring, bitstring): bitstring.
+fun datamsg(bitstring, bitstring, bitstring): bitstring.
+
+reduc forall cmd:bitstring, n:bitstring;
+      getNCH(cmdmsg(cmd,n)) = n.
+
+reduc forall data:bitstring, nas:bitstring, nch:bitstring;
+      getNCH2(datamsg(data,nas,nch)) = nch.
+
+(* Shared values *)
+free KASk: bitstring [private].
+free PIDCH: bitstring.
+free CMD: bitstring.
+free DATA: bitstring [private].
+
+free tagM6: bitstring.
+free tagM7: bitstring.
+
+(* Events *)
+event CH_Send_Request(bitstring).
+event Sensor_Accept_Request(bitstring).
+event Sensor_Send_Response(bitstring).
+event CH_Accept_Response(bitstring).
+
+(* Queries *)
+query attacker(DATA).
+
+query x:bitstring;
+      event(Sensor_Accept_Request(x)) ==> event(CH_Send_Request(x)).
+
+query x:bitstring;
+      event(CH_Accept_Response(x)) ==> event(Sensor_Send_Response(x)).
+
+(* CH *)
+let CH =
+  new NCH: bitstring;
+  let M6 = aead_enc(KASk, cmdmsg(CMD, NCH), PIDCH) in
+  event CH_Send_Request(NCH);
+  out(c, (tagM6, M6));
+
+  in(c, (=tagM7, M7:bitstring));
+  let Resp = aead_dec(M7, KASk, PIDCH) in
+  let NCH2 = getNCH2(Resp) in
+
+  (* 🔥 CHECK NONCE *)
+  if NCH2 = NCH then
+    event CH_Accept_Response(NCH)
+  else
+    0.
+
+(* Sensor *)
+let Sensor =
+  in(c, (=tagM6, M6_in:bitstring));
+  let Req = aead_dec(M6_in, KASk, PIDCH) in
+  let NCH = getNCH(Req) in
+
+  event Sensor_Accept_Request(NCH);
+
+  new NAS: bitstring;
+  let M7 = aead_enc(KASk, datamsg(DATA, NAS, NCH), PIDCH) in
+  event Sensor_Send_Response(NCH);
+  out(c, (tagM7, M7)).
+
+process
+  CH | Sensor

@@ -1,0 +1,40 @@
+(* ====================== 2.4 AP LOGIN PHASE ====================== *)
+
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+
+free PWi: bitstring [private].
+free SCi: bitstring [private].
+free Salti: bitstring [private].
+free SKAPi: bitstring [private].
+
+event AP_Login_Start.
+event AP_Login_Success.
+event Nonce_Generated.
+
+query attacker(PWi).
+query attacker(SCi).
+query attacker(Salti).
+query attacker(SKAPi).
+query attacker(hpw(PWi, SCi, Salti)).
+
+query event(Nonce_Generated) ==> event(AP_Login_Success).
+
+let AP_Login =
+  event AP_Login_Start;
+
+  let InputPW = PWi in
+  let InputSC = SCi in
+
+  let HPW_stored = hpw(PWi, SCi, Salti) in
+  let HPW_check = hpw(InputPW, InputSC, Salti) in
+
+  if HPW_check = HPW_stored then
+    event AP_Login_Success;
+    new NAP: bitstring;
+    event Nonce_Generated;
+    0
+  else
+    0.
+
+process
+  AP_Login

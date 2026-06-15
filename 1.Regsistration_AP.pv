@@ -1,0 +1,50 @@
+(* ====================== 2.1 AP REGISTRATION ====================== *)
+
+free regchan_ap: channel [private].
+
+(* Abstract cryptographic functions *)
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+fun pid(bitstring, bitstring, bitstring): bitstring.
+
+(* Private / secret values *)
+free APIDi: bitstring [private].
+free PWi: bitstring [private].
+free SCi: bitstring [private].
+free Salti: bitstring [private].
+free SKAPi: bitstring [private].
+
+(* Public value *)
+free PKAuC: bitstring.
+
+(* Secrecy queries *)
+query attacker(APIDi).
+query attacker(PWi).
+query attacker(SCi).
+query attacker(Salti).
+query attacker(SKAPi).
+query attacker(hpw(PWi, SCi, Salti)).
+
+(* Agriculture Professional process *)
+let AP =
+  let HPWi = hpw(PWi, SCi, Salti) in
+  (* Step 1: send registration request *)
+  out(regchan_ap, (APIDi, HPWi, Salti));
+
+  (* Step 3: receive provisioned credentials *)
+  in(regchan_ap, (SKAPi_recv: bitstring, PID0AP_recv: bitstring, PKAuC_recv: bitstring));
+  0.
+
+(* Authentication Center process *)
+let AuC_AP =
+  (* Step 1: receive registration request *)
+  in(regchan_ap, (APIDi_recv: bitstring, HPWi_recv: bitstring, Salti_recv: bitstring));
+
+  (* Step 2: generate fresh pseudonym randomness *)
+  new R0: bitstring;
+  let PID0AP = pid(APIDi_recv, Salti_recv, R0) in
+
+  (* Step 3: securely provision credentials *)
+  out(regchan_ap, (SKAPi, PID0AP, PKAuC)).
+
+process
+  AP | AuC_AP

@@ -1,0 +1,44 @@
+(* ====================== 2.3 SENSOR REGISTRATION ====================== *)
+
+free regchan_s: channel [private].
+
+(* Abstract cryptographic functions *)
+fun hkdf(bitstring, bitstring): bitstring.
+
+(* Private / secret values *)
+free master_key: bitstring [private].
+free ASIDk: bitstring [private].
+free KASk: bitstring [private].
+
+(* Cluster Head storage (modeled abstractly) *)
+free CH_DB: bitstring.
+
+(* Secrecy queries *)
+query attacker(master_key).
+query attacker(ASIDk).
+query attacker(KASk).
+query attacker(hkdf(master_key, ASIDk)).
+
+(* ====================== SENSOR ====================== *)
+let Sensor =
+  (* Step 3: receive identity and key *)
+  in(regchan_s, (ASIDk_recv: bitstring, KASk_recv: bitstring));
+  0.
+
+(* ====================== AUTHENTICATION CENTER ====================== *)
+let AuC =
+  (* Step 2: derive symmetric key *)
+  let KASk = hkdf(master_key, ASIDk) in
+
+  (* Step 3: provision to sensor *)
+  out(regchan_s, (ASIDk, KASk)).
+
+(* ====================== CLUSTER HEAD ====================== *)
+let CH =
+  (* Step 3: receive mapping *)
+  in(regchan_s, (ASIDk_ch: bitstring, KASk_ch: bitstring));
+  0.
+
+(* ====================== SYSTEM ====================== *)
+process
+  (AuC | Sensor | CH)

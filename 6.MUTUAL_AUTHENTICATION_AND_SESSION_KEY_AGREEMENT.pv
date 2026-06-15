@@ -1,0 +1,163 @@
+(* ====================== 2.6 MUTUAL AUTHENTICATION AND SESSION KEY AGREEMENT ====================== *)
+
+free c: channel.
+
+(* ---------- Functions ---------- *)
+fun hpw(bitstring, bitstring, bitstring): bitstring.
+fun hkdf(bitstring): bitstring.
+fun hkdf2(bitstring, bitstring): bitstring.
+fun h(bitstring): bitstring.
+fun hmac(bitstring, bitstring): bitstring.
+
+fun pkE(bitstring): bitstring.
+
+fun m1data(bitstring, bitstring, bitstring): bitstring.
+fun m2data(bitstring, bitstring, bitstring, bitstring): bitstring.
+fun pidupd(bitstring, bitstring): bitstring.
+
+fun senc(bitstring, bitstring): bitstring.
+reduc forall m:bitstring, k:bitstring; sdec(senc(m,k), k) = m.
+
+(* ---------- Public tags ---------- *)
+free tagM1_AP: bitstring.
+free tagM2_AP: bitstring.
+free tagM1_CH: bitstring.
+free tagM2_CH: bitstring.
+free tagM5_AP: bitstring.
+free tagM5_CH: bitstring.
+
+(* ---------- Stored registration/login values ---------- *)
+free PWi: bitstring [private].
+free SCi: bitstring [private].
+free Salti: bitstring [private].
+
+free PWj: bitstring [private].
+free SCj: bitstring [private].
+free Saltj: bitstring [private].
+
+(* Current pseudonyms are sent on the public channel *)
+free PIDAP: bitstring.
+free PIDCH: bitstring.
+
+(* Secret application data to test session-key secrecy *)
+free SecretMsg: bitstring [private].
+
+(* ---------- Events ---------- *)
+event AP_Start(bitstring, bitstring, bitstring).
+event AuC_Verify_AP(bitstring, bitstring, bitstring).
+
+event CH_Start(bitstring, bitstring, bitstring).
+event AuC_Verify_CH(bitstring, bitstring, bitstring).
+
+event AuC_Session(bitstring).
+event AP_Accept(bitstring, bitstring, bitstring).
+event CH_Accept(bitstring, bitstring, bitstring).
+
+(* ---------- Queries ---------- *)
+query attacker(SecretMsg).
+
+query x:bitstring, y:bitstring, z:bitstring;
+      event(AuC_Verify_AP(x,y,z)) ==> event(AP_Start(x,y,z)).
+
+query x:bitstring, y:bitstring, z:bitstring;
+      event(AuC_Verify_CH(x,y,z)) ==> event(CH_Start(x,y,z)).
+
+query p:bitstring, k:bitstring, np:bitstring;
+      event(AP_Accept(p,k,np)) ==> event(AuC_Session(k)).
+
+query p:bitstring, k:bitstring, np:bitstring;
+      event(CH_Accept(p,k,np)) ==> event(AuC_Session(k)).
+
+(* ---------- Agriculture Professional ---------- *)
+let AP =
+  let HPWi = hpw(PWi, SCi, Salti) in
+  let KAP = hkdf(HPWi) in
+  new NAP: bitstring;
+  new eskAP: bitstring;
+  let epkAP = pkE(eskAP) in
+  let MAC1 = hmac(KAP, m1data(PIDAP, epkAP, NAP)) in
+  event AP_Start(PIDAP, epkAP, NAP);
+  out(c, (tagM1_AP, PIDAP, epkAP, NAP, MAC1));
+
+  in(c, (=tagM2_AP, epkAuC1:bitstring, NAuC1:bitstring, KECC1_ct:bitstring, MAC2:bitstring));
+  if MAC2 = hmac(KAP, m2data(epkAuC1, NAuC1, NAP, KECC1_ct)) then
+    let KECC1 = sdec(KECC1_ct, KAP) in
+    in(c, (=tagM5_AP, Ksess_ct_AP:bitstring, NewPIDAP:bitstring, Secret_ct_AP:bitstring));
+    let Ksession = sdec(Ksess_ct_AP, KECC1) in
+    let Dummy1 = sdec(Secret_ct_AP, Ksession) in
+    event AP_Accept(PIDAP, Ksession, NewPIDAP);
+    0
+  else
+    0.
+
+(* ---------- Cluster Head ---------- *)
+let CH =
+  let HPWj = hpw(PWj, SCj, Saltj) in
+  let KCH = hkdf(HPWj) in
+  new NCH: bitstring;
+  new eskCH: bitstring;
+  let epkCH = pkE(eskCH) in
+  let MAC3 = hmac(KCH, m1data(PIDCH, epkCH, NCH)) in
+  event CH_Start(PIDCH, epkCH, NCH);
+  out(c, (tagM1_CH, PIDCH, epkCH, NCH, MAC3));
+
+  in(c, (=tagM2_CH, epkAuC2:bitstring, NAuC2:bitstring, KECC2_ct:bitstring, MAC4:bitstring));
+  if MAC4 = hmac(KCH, m2data(epkAuC2, NAuC2, NCH, KECC2_ct)) then
+    let KECC2 = sdec(KECC2_ct, KCH) in
+    in(c, (=tagM5_CH, Ksess_ct_CH:bitstring, NewPIDCH:bitstring, Secret_ct_CH:bitstring));
+    let Ksession = sdec(Ksess_ct_CH, KECC2) in
+    let Dummy2 = sdec(Secret_ct_CH, Ksession) in
+    event CH_Accept(PIDCH, Ksession, NewPIDCH);
+    0
+  else
+    0.
+
+(* ---------- Authentication Center ---------- *)
+let AuC =
+  let HPWi_db = hpw(PWi, SCi, Salti) in
+  let KAP_db = hkdf(HPWi_db) in
+  let HPWj_db = hpw(PWj, SCj, Saltj) in
+  let KCH_db = hkdf(HPWj_db) in
+
+  (* Handle AP side *)
+  in(c, (=tagM1_AP, PIDAP_in:bitstring, epkAP:bitstring, NAP:bitstring, MAC1_in:bitstring));
+  if MAC1_in = hmac(KAP_db, m1data(PIDAP_in, epkAP, NAP)) then
+    new eskAuC1: bitstring;
+    let epkAuC1 = pkE(eskAuC1) in
+    new NAuC1: bitstring;
+    new KECC1: bitstring;
+    let KECC1_ct = senc(KECC1, KAP_db) in
+    let MAC2 = hmac(KAP_db, m2data(epkAuC1, NAuC1, NAP, KECC1_ct)) in
+    event AuC_Verify_AP(PIDAP_in, epkAP, NAP);
+    out(c, (tagM2_AP, epkAuC1, NAuC1, KECC1_ct, MAC2));
+
+    (* Handle CH side *)
+    in(c, (=tagM1_CH, PIDCH_in:bitstring, epkCH:bitstring, NCH:bitstring, MAC3_in:bitstring));
+    if MAC3_in = hmac(KCH_db, m1data(PIDCH_in, epkCH, NCH)) then
+      new eskAuC2: bitstring;
+      let epkAuC2 = pkE(eskAuC2) in
+      new NAuC2: bitstring;
+      new KECC2: bitstring;
+      let KECC2_ct = senc(KECC2, KCH_db) in
+      let MAC4 = hmac(KCH_db, m2data(epkAuC2, NAuC2, NCH, KECC2_ct)) in
+      event AuC_Verify_CH(PIDCH_in, epkCH, NCH);
+      out(c, (tagM2_CH, epkAuC2, NAuC2, KECC2_ct, MAC4));
+
+      (* Derive and distribute final session key *)
+      let Ksession = hkdf2(KECC1, KECC2) in
+      let NewPIDAP = h(pidupd(PIDAP_in, Ksession)) in
+      let NewPIDCH = h(pidupd(PIDCH_in, Ksession)) in
+      let Ksess_ct_AP = senc(Ksession, KECC1) in
+      let Ksess_ct_CH = senc(Ksession, KECC2) in
+      let Secret_ct_AP = senc(SecretMsg, Ksession) in
+      let Secret_ct_CH = senc(SecretMsg, Ksession) in
+      event AuC_Session(Ksession);
+      out(c, (tagM5_AP, Ksess_ct_AP, NewPIDAP, Secret_ct_AP));
+      out(c, (tagM5_CH, Ksess_ct_CH, NewPIDCH, Secret_ct_CH))
+    else
+      0
+  else
+    0.
+
+process
+  AP | CH | AuC
